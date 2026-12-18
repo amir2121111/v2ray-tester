@@ -62,6 +62,7 @@ jobs:
               "top_n": 35, "max_configs": 1000, "speedtest_top": 60, "finalists": 45,
               "amount_kb": 8192, "threads": 50, "speedtest_threads": 3,
               "country_cap": 10, "protocol_cap_ratio": 0.4,
+              "fragment_top": 20, "hall_of_fame_min_runs": 5, "hall_of_fame_cap": 45,
               "sources": [
                   "https://raw.githubusercontent.com/CAA-Family/CAA_V2ray/main/splitted/iran-verified.txt",
                   "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/top100.txt",
@@ -93,7 +94,8 @@ jobs:
           )
           env_lines = []
           for key in ("top_n", "max_configs", "speedtest_top", "finalists", "amount_kb",
-                      "threads", "speedtest_threads", "country_cap", "protocol_cap_ratio"):
+                      "threads", "speedtest_threads", "country_cap", "protocol_cap_ratio",
+                      "fragment_top", "hall_of_fame_min_runs", "hall_of_fame_cap"):
               env_lines.append(f"{key.upper()}={settings[key]}")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
               handle.write("\n".join(env_lines) + "\n")
@@ -383,7 +385,7 @@ jobs:
           import urllib.request
           from collections import Counter
           from pathlib import Path
-          from urllib.parse import parse_qs, quote, unquote, urlparse
+          from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
           work = Path("work")
           results_dir = Path("results")
@@ -581,10 +583,10 @@ jobs:
               history[row["key"]] = int(history.get(row["key"], 0)) + 1
           history_path.write_text(json.dumps(history), encoding="utf-8")
 
-          def display_link(row, tag):
+          def display_link(row, tag, suffix=""):
               # Name format: Country #tag - Download X Mbps - Upload Y Mbps
               name = (
-                  f"{row['country']} #{tag} - "
+                  f"{row['country']} #{tag}{suffix} - "
                   f"Download {row['download_mbps']:.2f} Mbps - "
                   f"Upload {row['upload_mbps']:.2f} Mbps"
               )
@@ -608,6 +610,192 @@ jobs:
           (work / "fastest-base64.txt").write_text(
               base64.b64encode(plain.encode()).decode() + "\n", encoding="utf-8"
           )
+
+                    # --- Fragment variants of the top TLS configs ---
+          # For when a config shows ping on Irancell but pages do not load: copies with
+          # TLS ClientHello fragmentation, as a subscription and as a sing-box profile
+          # (Streisand/Hiddify) where fragment is a real per-outbound setting.
+          FRAGMENT_VALUE = "tlshello,100-200,10-20"
+
+          def is_tls_config(link):
+              scheme = link.split("://", 1)[0].lower()
+              if scheme == "trojan":
+                  return True
+              if scheme == "vless":
+                  query = parse_qs(urlparse(link).query)
+                  return (query.get("security") or [""])[0].lower() in ("tls", "reality")
+              if scheme == "vmess":
+                  try:
+                      payload = link[8:].split("#", 1)[0]
+                      padded = payload + "=" * (-len(payload) % 4)
+                      data = json.loads(base64.b64decode(padded).decode("utf-8", "ignore"))
+                      return str(data.get("tls", "")).lower() == "tls"
+                  except Exception:
+                      return False
+              return False
+
+          def fragment_link(row, tag):
+              link = row["link"]
+              name = (
+                  f"{row['country']} #{tag} FRAGMENT - "
+                  f"Download {row['download_mbps']:.2f} Mbps - "
+                  f"Upload {row['upload_mbps']:.2f} Mbps"
+              )
+              if link.lower().startswith("vmess://"):
+                  try:
+                      payload = link[8:].split("#", 1)[0]
+                      padded = payload + "=" * (-len(payload) % 4)
+                      data = json.loads(base64.b64decode(padded).decode("utf-8", "ignore"))
+                      data["ps"] = name
+                      data["fragment"] = FRAGMENT_VALUE
+                      encoded = base64.b64encode(
+                          json.dumps(data, ensure_ascii=False).encode()
+                      ).decode()
+                      return f"vmess://{encoded}"
+                  except Exception:
+                      return None
+              parsed = urlparse(link)
+              query = parse_qs(parsed.query)
+              query["fragment"] = [FRAGMENT_VALUE]
+              rebuilt = parsed._replace(query=urlencode(query, doseq=True), fragment="")
+              return f"{rebuilt.geturl()}#{quote(name)}"
+
+          def singbox_outbound(row, tag):
+              link = row["link"]
+              scheme = link.split("://", 1)[0].lower()
+              label = f"{row['country']} #{tag} FRAGMENT"
+              try:
+                  if scheme in ("vless", "trojan"):
+                      parsed = urlparse(link)
+                      query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+                      outbound = {
+                          "type": scheme, "tag": label,
+                          "server": parsed.hostname, "server_port": parsed.port or 443,
+                      }
+                      if scheme == "vless":
+                          outbound["uuid"] = unquote(parsed.username or "")
+                          if query.get("flow"):
+                              outbound["flow"] = query["flow"]
+                      else:
+                          outbound["password"] = unquote(parsed.username or "")
+                      security = query.get("security", "tls" if scheme == "trojan" else "")
+                      if security in ("tls", "reality"):
+                          tls = {"enabled": True, "fragment": True,
+                                 "server_name": query.get("sni") or parsed.hostname}
+                          if query.get("fp"):
+                              tls["utls"] = {"enabled": True, "fingerprint": query["fp"]}
+                          if security == "reality":
+                              tls["reality"] = {
+                                  "enabled": True,
+                                  "public_key": query.get("pbk", ""),
+                                  "short_id": query.get("sid", ""),
+                              }
+                          outbound["tls"] = tls
+                      transport_type = query.get("type", "tcp")
+                      if transport_type == "ws":
+                          transport = {"type": "ws", "path": query.get("path", "/")}
+                          if query.get("host"):
+                              transport["headers"] = {"Host": query["host"]}
+                          outbound["transport"] = transport
+                      elif transport_type == "grpc":
+                          outbound["transport"] = {
+                              "type": "grpc", "service_name": query.get("serviceName", "")
+                          }
+                      elif transport_type in ("httpupgrade", "xhttp"):
+                          outbound["transport"] = {
+                              "type": "httpupgrade", "path": query.get("path", "/"),
+                              "host": query.get("host", ""),
+                          }
+                      return outbound
+                  if scheme == "vmess":
+                      payload = link[8:].split("#", 1)[0]
+                      padded = payload + "=" * (-len(payload) % 4)
+                      data = json.loads(base64.b64decode(padded).decode("utf-8", "ignore"))
+                      outbound = {
+                          "type": "vmess", "tag": label,
+                          "server": data.get("add"), "server_port": int(data.get("port") or 443),
+                          "uuid": data.get("id", ""), "alter_id": int(data.get("aid") or 0),
+                          "security": data.get("scy") or "auto",
+                      }
+                      if str(data.get("tls", "")).lower() == "tls":
+                          outbound["tls"] = {
+                              "enabled": True, "fragment": True,
+                              "server_name": data.get("sni") or data.get("host") or data.get("add"),
+                          }
+                      if data.get("net") == "ws":
+                          transport = {"type": "ws", "path": data.get("path", "/")}
+                          if data.get("host"):
+                              transport["headers"] = {"Host": data["host"]}
+                          outbound["transport"] = transport
+                      elif data.get("net") == "grpc":
+                          outbound["transport"] = {
+                              "type": "grpc", "service_name": data.get("path", "")
+                          }
+                      return outbound
+              except Exception:
+                  return None
+              return None
+
+          fragment_top = max(0, int(float(os.environ.get("FRAGMENT_TOP", 20))))
+          fragment_rows = [r for r in fastest if is_tls_config(r["link"])][:fragment_top]
+          fragment_links = []
+          outbounds = []
+          for i, row in enumerate(fragment_rows, 1):
+              link = fragment_link(row, i)
+              if link:
+                  fragment_links.append(link)
+              outbound = singbox_outbound(row, i)
+              if outbound:
+                  outbounds.append(outbound)
+          fragment_plain = "\n".join(fragment_links)
+          (work / "fragment.txt").write_text(
+              fragment_plain + ("\n" if fragment_plain else ""), encoding="utf-8"
+          )
+          (work / "fragment-base64.txt").write_text(
+              base64.b64encode(fragment_plain.encode()).decode() + "\n", encoding="utf-8"
+          )
+          profile = {
+              "log": {"level": "info"},
+              "outbounds": [
+                  {"type": "urltest", "tag": "fragment-auto",
+                   "outbounds": [o["tag"] for o in outbounds],
+                   "url": "https://www.gstatic.com/generate_204",
+                   "interval": "3m", "tolerance": 50},
+                  {"type": "selector", "tag": "fragment-select",
+                   "outbounds": ["fragment-auto"] + [o["tag"] for o in outbounds],
+                   "default": "fragment-auto"},
+              ] + outbounds + [{"type": "direct", "tag": "direct"}],
+              "route": {"final": "fragment-select"},
+          }
+          (work / "fragment-profile.json").write_text(
+              json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8"
+          )
+          print(f"Fragment variants: {len(fragment_links)} links, {len(outbounds)} profile outbounds")
+
+          # --- Hall of fame: configs that survived many runs ---
+          hof_min = max(1, int(float(os.environ.get("HALL_OF_FAME_MIN_RUNS", 5))))
+          hof_cap = max(1, int(float(os.environ.get("HALL_OF_FAME_CAP", 45))))
+          hof_links, hof_keys = [], set()
+          hof_path = results_dir / "hall-of-fame.txt"
+          if hof_path.exists():
+              for line in hof_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                  line = line.strip()
+                  if "://" in line and config_key(line) not in hof_keys:
+                      hof_keys.add(config_key(line))
+                      hof_links.append(line)
+          for i, row in enumerate(fastest, 1):
+              if int(history.get(row["key"], 0)) >= hof_min and row["key"] not in hof_keys:
+                  hof_keys.add(row["key"])
+                  hof_links.append(display_link(row, i, " HALL-OF-FAME"))
+          hof_links = hof_links[-hof_cap:]
+          hof_plain = "\n".join(hof_links)
+          (work / "hall-of-fame.txt").write_text(
+              hof_plain + ("\n" if hof_plain else ""), encoding="utf-8"
+          )
+          (work / "hall-of-fame-base64.txt").write_text(
+              base64.b64encode(hof_plain.encode()).decode() + "\n", encoding="utf-8"
+          )
+          print(f"Hall of fame configs (survived {hof_min}+ runs): {len(hof_links)}")
 
           with (work / "results-sorted.csv").open("w", newline="", encoding="utf-8") as handle:
               writer = csv.writer(handle)
@@ -655,7 +843,7 @@ jobs:
             exit 0
           fi
           mkdir -p results
-          cp work/summary.md work/results-sorted.csv work/fastest.txt work/fastest-base64.txt results/
+          cp work/summary.md work/results-sorted.csv work/fastest.txt work/fastest-base64.txt work/fragment.txt work/fragment-base64.txt work/fragment-profile.json work/hall-of-fame.txt work/hall-of-fame-base64.txt results/
           date -u +"%Y-%m-%dT%H:%M:%SZ" > results/last-run-utc.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -677,5 +865,10 @@ jobs:
             work/results-sorted.csv
             work/fastest.txt
             work/fastest-base64.txt
+            work/fragment.txt
+            work/fragment-base64.txt
+            work/fragment-profile.json
+            work/hall-of-fame.txt
+            work/hall-of-fame-base64.txt
           if-no-files-found: ignore
           retention-days: 7
