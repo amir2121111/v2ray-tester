@@ -7,12 +7,16 @@ Default sources:
 
 - CAA Iran-verified
 - 0xRadikal Top 100
+- iampedii/whitedns-sub
+- patterniha/Free-Configs
 
-It first latency-tests up to 200 configs, then download/upload speed-tests
-the 40 lowest-delay configs that passed. Results are ranked mainly by
+It first latency-tests up to 1,000 configs, then download/upload speed-tests
+60 of the configs that passed, selected as a balanced mix of protocols and
+countries so the closest servers cannot crowd out the rest. Results are ranked mainly by
 download speed, with upload speed also counted. Each result shows the
-exit IP and its country, and the country code is added to the config name
-in `fastest.txt` / `fastest-base64.txt` so it is visible in your app.
+exit IP and its country. Configs in `fastest.txt` / `fastest-base64.txt`
+are renamed to `Country #tag - Download X Mbps - Upload Y Mbps`, for
+example `Germany #3 - Download 120.50 Mbps - Upload 45.25 Mbps`.
 
 ## Easiest setup: one file, no Git needed
 
@@ -53,12 +57,12 @@ Then run it from **Actions → Test V2Ray configs → Run workflow**.
 
 ## Settings you can change when running
 
-- **max_configs**: how many configs enter the latency stage. Default: 200.
-- **speedtest_top**: how many latency winners get speed-tested. Default: 40.
+- **max_configs**: how many configs enter the latency stage. Default: 1000.
+- **speedtest_top**: how many latency winners get speed-tested. Default: 60.
 - **amount_kb**: KB downloaded and uploaded for each config. Default: 2048.
   Larger values are a little more stable but take longer and use more of the
   free servers' bandwidth.
-- **threads**: latency-test concurrency. Default: 20. The speed stage is
+- **threads**: latency-test concurrency. Default: 50. The speed stage is
   capped at 5 at a time so simultaneous tests distort each other less.
 
 ## Changing the source lists
