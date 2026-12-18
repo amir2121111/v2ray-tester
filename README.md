@@ -12,7 +12,14 @@ Default sources:
 
 It first latency-tests up to 1,000 configs, then download/upload speed-tests
 60 of the configs that passed, selected as a balanced mix of protocols and
-countries so the closest servers cannot crowd out the rest. Results are ranked mainly by
+countries so the closest servers cannot crowd out the rest. The best 45 are
+speed-tested a second time and must pass again (stability check). Ranking
+uses log-scale speed plus bonuses for protocols that survive Iranian DPI
+filtering (VLESS Reality, Trojan/TLS, Hysteria2), exit countries closer to
+Iran, stability, and configs that survived previous runs. Duplicate servers
+(same exit IP or endpoint) are removed, and the final list caps any single
+country at 10 and any single protocol at 40%. Previous winners re-enter the
+next run as candidates, and the tester refreshes every 3 hours. Results are ranked mainly by
 download speed, with upload speed also counted. Each result shows the
 exit IP and its country. Configs in `fastest.txt` / `fastest-base64.txt`
 are renamed to `Country #tag - Download X Mbps - Upload Y Mbps`, for
