@@ -11,8 +11,8 @@ Default sources:
 - patterniha/Free-Configs
 
 It first latency-tests up to 1,000 configs, then download/upload speed-tests
-60 of the configs that passed, selected as a balanced mix of protocols and
-countries so the closest servers cannot crowd out the rest. The best 45 are
+70 of the configs that passed, selected as a balanced mix of protocols and
+countries so the closest servers cannot crowd out the rest. The best 55 are
 speed-tested a second time and must pass again (stability check). Ranking
 uses log-scale speed plus bonuses for protocols that survive Iranian DPI
 filtering (VLESS Reality, Trojan/TLS, Hysteria2), exit countries closer to
@@ -42,8 +42,8 @@ example `Germany #3 - Download 120.50 Mbps - Upload 45.25 Mbps`.
    page.
 10. Download the **v2ray-speed-results** artifact at the bottom of the run
     page. Inside it:
-    - `fastest.txt` — top 35 configs, one per line
-    - `fastest-base64.txt` — the same top 35 as a base64 subscription
+    - `fastest.txt` — top 45 configs, one per line
+    - `fastest-base64.txt` — the same top 45 as a base64 subscription
     - `results-sorted.csv` — ranked country/exit-IP/delay/download/upload table
     - `summary.md` — readable ranking
     - `valid.txt` — every config that passed the latency stage
