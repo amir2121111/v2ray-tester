@@ -44,6 +44,12 @@ example `Germany #3 - Download 120.50 Mbps - Upload 45.25 Mbps`.
     page. Inside it:
     - `fastest.txt` — top 45 configs, one per line
     - `fastest-base64.txt` — the same top 45 as a base64 subscription
+- `fragment.txt` / `fragment-base64.txt` — TLS-fragmentation copies of the
+  top TLS configs, for when a config shows ping but pages do not load
+- `fragment-profile.json` — the same fragment configs as a sing-box profile
+  (Streisand/Hiddify) with an auto-select urltest group
+- `hall-of-fame.txt` / `hall-of-fame-base64.txt` — configs that survived
+  5 or more runs
     - `results-sorted.csv` — ranked country/exit-IP/delay/download/upload table
     - `summary.md` — readable ranking
     - `valid.txt` — every config that passed the latency stage
