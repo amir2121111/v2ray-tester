@@ -209,7 +209,7 @@ jobs:
       - name: Stage 1 - latency test
         run: |
           set -uo pipefail
-          ./work/xray-knife net http \
+          ./work/xray-knife http \
             -f work/configs.txt \
             -t "$THREADS" \
             --mdelay 5000 \
@@ -303,7 +303,7 @@ jobs:
         run: |
           set -uo pipefail
           if grep -q '://' work/shortlist.txt; then
-            ./work/xray-knife net http \
+            ./work/xray-knife http \
               -f work/shortlist.txt \
               -t "$SPEEDTEST_THREADS" \
               --mdelay 5000 \
@@ -360,7 +360,7 @@ jobs:
         run: |
           set -uo pipefail
           if grep -q '://' work/finalists.txt; then
-            ./work/xray-knife net http \
+            ./work/xray-knife http \
               -f work/finalists.txt \
               -t "$SPEEDTEST_THREADS" \
               --mdelay 5000 \
@@ -650,6 +650,10 @@ jobs:
       - name: Commit results to repository
         run: |
           set -euo pipefail
+          if ! grep -q '://' work/fastest.txt; then
+            echo "Empty result set; keeping previous results instead of overwriting."
+            exit 0
+          fi
           mkdir -p results
           cp work/summary.md work/results-sorted.csv work/fastest.txt work/fastest-base64.txt results/
           date -u +"%Y-%m-%dT%H:%M:%SZ" > results/last-run-utc.txt
