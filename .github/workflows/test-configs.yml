@@ -3,148 +3,213 @@ name: Test V2Ray configs
 on:
   push:
     branches: [main]
-    paths: [".github/workflows/test-configs.yml"]
+    paths:
+      - .github/workflows/test-configs.yml
+      - settings.json
   schedule:
-    # Refresh the tested subscription every 6 hours (UTC).
-    - cron: "17 */6 * * *"
+    - cron: "17 */3 * * *"
   workflow_dispatch:
     inputs:
       max_configs:
-        description: "Maximum configs to latency-test"
-        required: true
-        default: 1000
+        description: Override settings.json max_configs (0 = use settings)
+        required: false
+        default: 0
         type: number
       speedtest_top:
-        description: "Fastest latency-passing configs to speed-test"
-        required: true
-        default: 60
+        description: Override settings.json speedtest_top (0 = use settings)
+        required: false
+        default: 0
         type: number
       amount_kb:
-        description: "KB to download AND upload per config"
-        required: true
-        default: 2048
+        description: Override settings.json amount_kb (0 = use settings)
+        required: false
+        default: 0
         type: number
       threads:
-        description: "Latency-test threads"
-        required: true
-        default: 50
+        description: Override settings.json threads (0 = use settings)
+        required: false
+        default: 0
         type: number
 
 permissions:
   contents: write
 
 concurrency:
-  group: v2ray-config-tester
-  cancel-in-progress: true
+  group: test-v2ray-configs
+  cancel-in-progress: false
 
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      # Public subscriptions only. Add or replace URLs here, one per line.
-      SOURCES: |
-        https://raw.githubusercontent.com/CAA-Family/CAA_V2ray/main/splitted/iran-verified.txt
-        https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/top100.txt
-        https://raw.githubusercontent.com/iampedii/whitedns-sub/refs/heads/main/base64.txt
-        https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt
-      MAX_CONFIGS: ${{ inputs.max_configs || 1000 }}
-      SPEEDTEST_TOP: ${{ inputs.speedtest_top || 60 }}
-      AMOUNT_KB: ${{ inputs.amount_kb || 2048 }}
-      THREADS: ${{ inputs.threads || 50 }}
-
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Load settings
+        env:
+          INPUT_MAX_CONFIGS: ${{ inputs.max_configs || 0 }}
+          INPUT_SPEEDTEST_TOP: ${{ inputs.speedtest_top || 0 }}
+          INPUT_AMOUNT_KB: ${{ inputs.amount_kb || 0 }}
+          INPUT_THREADS: ${{ inputs.threads || 0 }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          defaults = {
+              "top_n": 35, "max_configs": 1000, "speedtest_top": 60, "finalists": 45,
+              "amount_kb": 8192, "threads": 50, "speedtest_threads": 3,
+              "country_cap": 10, "protocol_cap_ratio": 0.4,
+              "sources": [
+                  "https://raw.githubusercontent.com/CAA-Family/CAA_V2ray/main/splitted/iran-verified.txt",
+                  "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/top100.txt",
+                  "https://raw.githubusercontent.com/iampedii/whitedns-sub/refs/heads/main/base64.txt",
+                  "https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt",
+              ],
+          }
+          settings = dict(defaults)
+          path = Path("settings.json")
+          if path.exists():
+              try:
+                  settings.update(json.loads(path.read_text(encoding="utf-8")))
+              except Exception as error:
+                  print(f"Ignoring invalid settings.json: {error}")
+
+          # Manual workflow inputs override settings.json when greater than zero.
+          for key in ("max_configs", "speedtest_top", "amount_kb", "threads"):
+              raw = os.environ.get(f"INPUT_{key.upper()}", "")
+              try:
+                  value = int(float(raw))
+              except (TypeError, ValueError):
+                  value = 0
+              if value > 0:
+                  settings[key] = value
+
+          Path("work").mkdir(exist_ok=True)
+          Path("work/sources.txt").write_text(
+              "\n".join(settings["sources"]) + "\n", encoding="utf-8"
+          )
+          env_lines = []
+          for key in ("top_n", "max_configs", "speedtest_top", "finalists", "amount_kb",
+                      "threads", "speedtest_threads", "country_cap", "protocol_cap_ratio"):
+              env_lines.append(f"{key.upper()}={settings[key]}")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
+              handle.write("\n".join(env_lines) + "\n")
+          print("Settings:", {k: settings[k] for k in defaults if k != "sources"})
+          print(f"Sources: {len(settings['sources'])}")
+          PY
+
       - name: Fetch and prepare configs
         run: |
-          mkdir -p work
           python3 - <<'PY'
           import base64
+          import json
           import os
           import re
-          import sys
           import urllib.request
           from pathlib import Path
 
-          SCHEMES = (
-              "vless://", "vmess://", "trojan://", "ss://", "ssr://",
-              "hysteria://", "hysteria2://", "hy2://", "tuic://",
-              "wireguard://", "socks://", "socks5://",
-          )
+          LINK_RE = re.compile(r"(?:vless|vmess|trojan|ss|hysteria2|hy2)://[^\s<>\"']+", re.I)
 
-          def extract(text):
-              found = []
-              for raw in text.replace("\r", "\n").splitlines():
-                  line = raw.strip().strip(",")
-                  if line.lower().startswith(SCHEMES):
-                      found.append(line)
-              return found
-
-          def decode_maybe_base64(text):
-              compact = re.sub(r"\s+", "", text)
-              if "://" in text or len(compact) < 40:
+          def decode_subscription(text):
+              text = text.strip()
+              if "://" in text:
                   return text
+              compact = re.sub(r"\s+", "", text)
               try:
                   padded = compact + "=" * (-len(compact) % 4)
-                  return base64.b64decode(padded, validate=False).decode("utf-8", "ignore")
+                  decoded = base64.b64decode(padded).decode("utf-8", "ignore")
+                  return decoded if "://" in decoded else text
               except Exception:
                   return text
 
-          sources = [s.strip() for s in os.environ["SOURCES"].splitlines() if s.strip()]
+          def config_key(link):
+              # Identity ignoring the display name (fragment, or VMess ps field).
+              if link.lower().startswith("vmess://"):
+                  try:
+                      payload = link[8:].split("#", 1)[0]
+                      padded = payload + "=" * (-len(payload) % 4)
+                      data = json.loads(base64.b64decode(padded).decode("utf-8", "ignore"))
+                      data.pop("ps", None)
+                      return "vmess://" + json.dumps(data, sort_keys=True)
+                  except Exception:
+                      return link.split("#", 1)[0]
+              return link.split("#", 1)[0]
+
+          work = Path("work")
+          work.mkdir(exist_ok=True)
+          sources = [
+              line.strip() for line in (work / "sources.txt").read_text().splitlines()
+              if line.strip()
+          ]
           per_source = []
           for url in sources:
               try:
-                  req = urllib.request.Request(url, headers={"User-Agent": "github-actions-v2ray-tester"})
-                  with urllib.request.urlopen(req, timeout=30) as response:
-                      text = response.read(10_000_000).decode("utf-8", "ignore")
-                  configs = extract(decode_maybe_base64(text))
-                  print(f"{url}: {len(configs)} configs")
-                  per_source.append(configs)
-              except Exception as exc:
-                  print(f"WARNING: could not fetch {url}: {exc}", file=sys.stderr)
+                  request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      text = response.read().decode("utf-8", "ignore")
+                  links = LINK_RE.findall(decode_subscription(text))
+              except Exception as error:
+                  print(f"Failed to fetch {url}: {error}")
+                  links = []
+              print(f"{url}: {len(links)} configs")
+              per_source.append(links)
 
-          # Interleave sources so the cap does not starve the second list.
-          merged, seen = [], set()
+          # Previous winners re-enter as candidates so a bad run never empties the list.
+          previous = []
+          prev_path = Path("results/fastest.txt")
+          if prev_path.exists():
+              previous = LINK_RE.findall(prev_path.read_text(encoding="utf-8", errors="ignore"))
+          print(f"Previous winners carried over: {len(previous)}")
+
+          seen = set()
+          merged = []
+          for link in previous:
+              key = config_key(link)
+              if key not in seen:
+                  seen.add(key)
+                  merged.append(link)
+
+          # Interleave sources so the cap cannot starve later lists.
           index = 0
-          while any(index < len(items) for items in per_source):
-              for items in per_source:
-                  if index < len(items):
-                      item = items[index]
-                      key = item.split("#", 1)[0]
+          while any(index < len(links) for links in per_source):
+              for links in per_source:
+                  if index < len(links):
+                      link = links[index]
+                      key = config_key(link)
                       if key not in seen:
                           seen.add(key)
-                          merged.append(item)
+                          merged.append(link)
               index += 1
 
-          max_configs = max(1, int(float(os.environ["MAX_CONFIGS"])))
-          merged = merged[:max_configs]
-          Path("work/configs.txt").write_text("\n".join(merged) + ("\n" if merged else ""), encoding="utf-8")
+          limit = max(1, int(float(os.environ["MAX_CONFIGS"])))
+          merged = merged[:limit]
+          (work / "configs.txt").write_text("\n".join(merged) + "\n", encoding="utf-8")
           print(f"Prepared {len(merged)} unique configs")
           if not merged:
-              raise SystemExit("No configs were fetched from any source")
+              raise SystemExit("No configs could be fetched from any source")
           PY
 
       - name: Install xray-knife
         run: |
-          curl -fL --retry 3 -o /tmp/xray-knife.zip \
+          set -euo pipefail
+          mkdir -p work/tools
+          cd work/tools
+          curl -fsSL -o Xray-knife-linux-64.zip \
             https://github.com/lilendian0x00/xray-knife/releases/latest/download/Xray-knife-linux-64.zip
-          mkdir -p /tmp/xray-knife-extract
-          unzip -q -o /tmp/xray-knife.zip -d /tmp/xray-knife-extract
-          BIN="$(find /tmp/xray-knife-extract -type f -name 'xray-knife' | head -n 1)"
-          if [ -z "$BIN" ]; then
-            echo "xray-knife binary was not found in the release zip" >&2
-            find /tmp/xray-knife-extract -type f >&2
-            exit 1
-          fi
-          cp "$BIN" ./xray-knife-bin
-          chmod +x ./xray-knife-bin
-          ./xray-knife-bin --help | head -n 20
+          unzip -o Xray-knife-linux-64.zip >/dev/null
+          BINARY="$(find . -type f -name 'xray-knife*' | head -n 1)"
+          chmod +x "$BINARY"
+          cp "$BINARY" ../xray-knife
+          ../xray-knife --help >/dev/null
+          echo "xray-knife installed"
 
       - name: Stage 1 - latency test
         run: |
-          ./xray-knife-bin http \
+          set -uo pipefail
+          ./work/xray-knife net http \
             -f work/configs.txt \
             -t "$THREADS" \
             --mdelay 5000 \
@@ -179,9 +244,7 @@ jobs:
                           if protocol == "hy2":
                               protocol = "hysteria2"
                           rows.append({
-                              "link": link,
-                              "delay": delay,
-                              "protocol": protocol,
+                              "link": link, "delay": delay, "protocol": protocol,
                               "country": row.get("location") or "Unknown",
                           })
 
@@ -193,9 +256,6 @@ jobs:
           print("By protocol:", dict(Counter(r["protocol"] for r in rows)))
 
           limit = max(1, int(float(os.environ["SPEEDTEST_TOP"])))
-          # Bucket by protocol + country, best bucket first, then round-robin
-          # so one protocol/country cannot crowd out the rest. Cap any single
-          # protocol at 40% of the shortlist unless nothing else is available.
           buckets = defaultdict(deque)
           for row in rows:
               buckets[(row["protocol"], row["country"])].append(row)
@@ -216,16 +276,14 @@ jobs:
                   queue = buckets[key]
                   while queue and queue[0]["link"] in selected_links:
                       queue.popleft()
-                  if not queue:
-                      continue
-                  if protocol_counts[key[0]] >= protocol_cap:
+                  if not queue or protocol_counts[key[0]] >= protocol_cap:
                       continue
                   take(queue.popleft())
                   progressed = True
               if not progressed:
                   break
 
-          if len(selected) < limit:  # fill with the best remaining, any protocol
+          if len(selected) < limit:
               for row in rows:
                   if len(selected) >= limit:
                       break
@@ -242,116 +300,286 @@ jobs:
           PY
 
       - name: Stage 2 - download and upload speed test
-        if: hashFiles('work/shortlist.txt') != ''
         run: |
-          if [ ! -s work/shortlist.txt ]; then
-            echo "No config passed the latency stage; skipping speed test."
-            exit 0
+          set -uo pipefail
+          if grep -q '://' work/shortlist.txt; then
+            ./work/xray-knife net http \
+              -f work/shortlist.txt \
+              -t "$SPEEDTEST_THREADS" \
+              --mdelay 5000 \
+              --speedtest \
+              --amount "$AMOUNT_KB" \
+              --speedtest-timeout 30 \
+              --type csv \
+              -o work/results.csv || true
           fi
-          SPEED_THREADS="$THREADS"
-          if [ "$SPEED_THREADS" -gt 5 ]; then SPEED_THREADS=5; fi
-          ./xray-knife-bin http \
-            -f work/shortlist.txt \
-            -t "$SPEED_THREADS" \
-            --mdelay 5000 \
-            --speedtest \
-            --amount "$AMOUNT_KB" \
-            --speedtest-timeout 15 \
-            --type csv \
-            -o work/results.csv || true
           touch work/results.csv
 
+      - name: Pick finalists for stability retest
+        run: |
+          python3 - <<'PY'
+          import csv
+          import os
+          from pathlib import Path
+
+          work = Path("work")
+          rows = []
+          results = work / "results.csv"
+          if results.exists() and results.stat().st_size:
+              with results.open(newline="", encoding="utf-8-sig", errors="ignore") as handle:
+                  for raw in csv.DictReader(handle):
+                      row = {str(k).strip().lower(): (v or "").strip() for k, v in raw.items() if k}
+                      def num(name):
+                          try:
+                              return float(row.get(name) or 0)
+                          except ValueError:
+                              return 0.0
+                      if "://" in row.get("link", "") and (num("download") > 0 or num("upload") > 0):
+                          row["_score"] = num("download") + 0.5 * num("upload")
+                          rows.append(row)
+
+          rows.sort(key=lambda r: -r["_score"])
+          limit = max(1, int(float(os.environ["FINALISTS"])))
+          chosen, seen_ips = [], set()
+          for row in rows:  # one config per exit IP among finalists
+              ip = row.get("ip", "")
+              if ip and ip in seen_ips:
+                  continue
+              seen_ips.add(ip)
+              chosen.append(row["link"])
+              if len(chosen) >= limit:
+                  break
+
+          (work / "finalists.txt").write_text(
+              "\n".join(chosen) + ("\n" if chosen else ""), encoding="utf-8"
+          )
+          print(f"Finalists sent to stability retest: {len(chosen)}")
+          PY
+
+      - name: Stage 3 - stability retest of finalists
+        run: |
+          set -uo pipefail
+          if grep -q '://' work/finalists.txt; then
+            ./work/xray-knife net http \
+              -f work/finalists.txt \
+              -t "$SPEEDTEST_THREADS" \
+              --mdelay 5000 \
+              --speedtest \
+              --amount "$AMOUNT_KB" \
+              --speedtest-timeout 30 \
+              --type csv \
+              -o work/results2.csv || true
+          fi
+          touch work/results2.csv
+
       - name: Rank results and build subscription
-        if: always()
         run: |
           python3 - <<'PY'
           import base64
           import csv
           import json
+          import math
           import os
           import urllib.request
+          from collections import Counter
           from pathlib import Path
-          from urllib.parse import quote, unquote
+          from urllib.parse import parse_qs, quote, unquote, urlparse
 
           work = Path("work")
-          work.mkdir(exist_ok=True)
-          results_path = work / "results.csv"
-          rows = []
+          results_dir = Path("results")
+          results_dir.mkdir(exist_ok=True)
 
-          def pick(row, names):
-              lowered = {str(k).strip().lower(): v for k, v in row.items() if k is not None}
-              for name in names:
-                  if name in lowered and str(lowered[name]).strip() != "":
-                      return str(lowered[name]).strip()
-              return ""
+          def config_key(link):
+              if link.lower().startswith("vmess://"):
+                  try:
+                      payload = link[8:].split("#", 1)[0]
+                      padded = payload + "=" * (-len(payload) % 4)
+                      data = json.loads(base64.b64decode(padded).decode("utf-8", "ignore"))
+                      data.pop("ps", None)
+                      return "vmess://" + json.dumps(data, sort_keys=True)
+                  except Exception:
+                      return link.split("#", 1)[0]
+              return link.split("#", 1)[0]
 
-          def number(value):
+          def endpoint(link):
+              if link.lower().startswith("vmess://"):
+                  try:
+                      payload = link[8:].split("#", 1)[0]
+                      padded = payload + "=" * (-len(payload) % 4)
+                      data = json.loads(base64.b64decode(padded).decode("utf-8", "ignore"))
+                      return f"{data.get('add', '')}:{data.get('port', '')}"
+                  except Exception:
+                      return ""
               try:
-                  return float(str(value).replace(",", "").strip() or 0)
-              except ValueError:
-                  return 0.0
+                  parsed = urlparse(link)
+                  return f"{parsed.hostname or ''}:{parsed.port or ''}"
+              except Exception:
+                  return ""
 
-          if results_path.exists() and results_path.stat().st_size:
-              with results_path.open(newline="", encoding="utf-8-sig", errors="ignore") as handle:
+          def protocol_bonus(link):
+              # Protocols that survive Iranian DPI filtering best get the bonus.
+              scheme = link.split("://", 1)[0].lower()
+              if scheme == "vless":
+                  query = parse_qs(urlparse(link).query)
+                  security = (query.get("security") or [""])[0].lower()
+                  if security == "reality":
+                      return 2.0
+                  if security == "tls":
+                      return 1.5
+                  return 0.0
+              if scheme == "trojan":
+                  return 1.5
+              if scheme in ("hysteria2", "hy2"):
+                  return 1.0
+              if scheme == "vmess":
+                  try:
+                      payload = link[8:].split("#", 1)[0]
+                      padded = payload + "=" * (-len(payload) % 4)
+                      data = json.loads(base64.b64decode(padded).decode("utf-8", "ignore"))
+                      return 0.5 if str(data.get("tls", "")).lower() == "tls" else -0.5
+                  except Exception:
+                      return -0.5
+              return -0.5  # plain Shadowsocks is easiest for DPI to spot
+
+          NEAR = {"TR", "AE", "DE", "NL", "FR", "GB", "FI", "SE", "CH", "AT", "PL",
+                  "CZ", "IE", "BE", "LU", "ES", "IT", "NO", "DK", "EE", "LV", "LT",
+                  "RO", "BG", "GR", "HU", "SK", "SI", "HR", "PT", "IS"}
+          FAR = {"US", "CA", "MX", "BR", "AR", "CL", "AU", "NZ", "JP", "KR", "SG", "HK"}
+
+          def geo_bonus(code):
+              if code in NEAR:
+                  return 1.5
+              if code in FAR:
+                  return 0.0
+              return 0.5
+
+          def read_results(name):
+              path = work / name
+              found = {}
+              if not path.exists() or not path.stat().st_size:
+                  return found
+              with path.open(newline="", encoding="utf-8-sig", errors="ignore") as handle:
                   for raw in csv.DictReader(handle):
-                      link = pick(raw, ["link", "config", "configlink", "config_link", "uri", "url"])
+                      row = {str(k).strip().lower(): (v or "").strip() for k, v in raw.items() if k}
+                      link = row.get("link", "")
                       if "://" not in link:
                           continue
-                      download = number(pick(raw, ["download", "download_mbps", "downloadspeed", "download_speed"]))
-                      upload = number(pick(raw, ["upload", "upload_mbps", "uploadspeed", "upload_speed"]))
-                      delay = number(pick(raw, ["delay", "latency", "real_delay", "delay_ms"]))
-                      status = pick(raw, ["status", "result", "state"]) or "unknown"
-                      exit_ip = pick(raw, ["ip", "exit_ip", "real_ip", "realipaddr"])
-                      location = pick(raw, ["location", "country", "country_name", "ip_location"])
-                      rows.append({
-                          "link": link,
-                          "status": status,
-                          "delay_ms": delay,
-                          "download_mbps": download,
-                          "upload_mbps": upload,
-                          "score": download + (0.5 * upload),
-                          "exit_ip": exit_ip,
-                          "location": location,
-                          "country": "",
-                          "country_code": "",
-                      })
+                      def num(field):
+                          try:
+                              return float(row.get(field) or 0)
+                          except ValueError:
+                              return 0.0
+                      found[config_key(link)] = {
+                          "link": link, "status": row.get("status", ""),
+                          "delay_ms": num("delay"), "download": num("download"),
+                          "upload": num("upload"), "exit_ip": row.get("ip", ""),
+                          "location": row.get("location", ""),
+                      }
+              return found
 
-          passed = [r for r in rows if r["download_mbps"] > 0 or r["upload_mbps"] > 0]
-          passed.sort(key=lambda r: (-r["score"], r["delay_ms"] if r["delay_ms"] else 999999))
+          first = read_results("results.csv")
+          second = read_results("results2.csv")
 
-          # Resolve the exit IP's country. xray-knife's location field is the
-          # fallback if the lookup service is unavailable.
+          history = {}
+          history_path = results_dir / "history.json"
+          if history_path.exists():
+              try:
+                  history = json.loads(history_path.read_text(encoding="utf-8"))
+              except Exception:
+                  history = {}
+
           country_cache = {}
-          for row in passed:
-              ip = row["exit_ip"]
+          def country_for(ip, fallback):
               if ip and ip not in country_cache:
                   try:
-                      req = urllib.request.Request(
-                          f"https://ipwho.is/{quote(ip)}",
-                          headers={"User-Agent": "github-actions-v2ray-tester"},
+                      request = urllib.request.Request(
+                          f"https://ipwho.is/{ip}", headers={"User-Agent": "Mozilla/5.0"}
                       )
-                      with urllib.request.urlopen(req, timeout=8) as response:
-                          data = json.loads(response.read().decode("utf-8", "ignore"))
-                      if data.get("success", True):
-                          country_cache[ip] = (data.get("country", ""), data.get("country_code", ""))
-                      else:
-                          country_cache[ip] = ("", "")
+                      with urllib.request.urlopen(request, timeout=10) as response:
+                          data = json.load(response)
+                      if data.get("success") and data.get("country"):
+                          country_cache[ip] = (data["country"], data.get("country_code", ""))
                   except Exception:
-                      country_cache[ip] = ("", "")
-              country, code = country_cache.get(ip, ("", ""))
-              row["country"] = country or row["location"] or "Unknown"
-              row["country_code"] = code
+                      pass
+                  country_cache.setdefault(ip, (fallback or "Unknown", ""))
+              return country_cache.get(ip, (fallback or "Unknown", ""))
 
-          with (work / "results-sorted.csv").open("w", newline="", encoding="utf-8") as handle:
-              writer = csv.DictWriter(
-                  handle,
-                  fieldnames=["rank", "country", "country_code", "exit_ip", "location", "status", "delay_ms", "download_mbps", "upload_mbps", "score", "link"],
+          rows = []
+          for key, row in first.items():
+              retest = second.get(key)
+              if retest and (retest["download"] > 0 or retest["upload"] > 0):
+                  download = (row["download"] + retest["download"]) / 2
+                  upload = (row["upload"] + retest["upload"]) / 2
+                  high = max(row["download"], retest["download"])
+                  low = min(row["download"], retest["download"])
+                  stability = (low / high) if high > 0 else 0
+                  tests = 2
+              elif retest:
+                  continue  # failed the stability retest: drop it
+              else:
+                  download, upload, stability, tests = row["download"], row["upload"], 0.5, 1
+              if download <= 0 and upload <= 0:
+                  continue
+              country, code = country_for(row["exit_ip"], row["location"])
+              protocol = row["link"].split("://", 1)[0].lower()
+              if protocol == "hy2":
+                  protocol = "hysteria2"
+              # Log-scale speed so one huge GitHub-side number cannot dominate,
+              # plus Irancell-focused protocol/geo bonuses and stability/history.
+              score = (
+                  math.log2(1 + download) + 0.5 * math.log2(1 + upload)
+                  + protocol_bonus(row["link"]) + geo_bonus(code)
+                  + stability + min(int(history.get(key, 0)), 3) * 0.25
               )
-              writer.writeheader()
-              for i, row in enumerate(passed, 1):
-                  writer.writerow({"rank": i, **row})
+              rows.append({
+                  "key": key, "link": row["link"], "protocol": protocol,
+                  "status": row["status"], "delay_ms": row["delay_ms"],
+                  "download_mbps": download, "upload_mbps": upload,
+                  "exit_ip": row["exit_ip"], "country": country, "country_code": code,
+                  "endpoint": endpoint(row["link"]), "score": score, "tests": tests,
+                  "stability": stability,
+              })
 
-          fastest = passed[:35]
+          rows.sort(key=lambda r: (-r["score"], r["delay_ms"]))
+
+          top_n = max(1, int(float(os.environ["TOP_N"])))
+          country_cap = max(1, int(float(os.environ["COUNTRY_CAP"])))
+          protocol_cap = max(1, int(top_n * float(os.environ["PROTOCOL_CAP_RATIO"])))
+          fastest, used_ips, used_endpoints = [], set(), set()
+          country_counts, protocol_counts = Counter(), Counter()
+
+          def try_take(row, enforce_caps):
+              if row["exit_ip"] and row["exit_ip"] in used_ips:
+                  return False
+              if row["endpoint"] and row["endpoint"] in used_endpoints:
+                  return False
+              if enforce_caps:
+                  if country_counts[row["country"]] >= country_cap:
+                      return False
+                  if protocol_counts[row["protocol"]] >= protocol_cap:
+                      return False
+              fastest.append(row)
+              used_ips.add(row["exit_ip"])
+              used_endpoints.add(row["endpoint"])
+              country_counts[row["country"]] += 1
+              protocol_counts[row["protocol"]] += 1
+              return True
+
+          for row in rows:
+              if len(fastest) >= top_n:
+                  break
+              try_take(row, True)
+          if len(fastest) < top_n:  # relax caps, never the duplicate-server rule
+              chosen = {id(r) for r in fastest}
+              for row in rows:
+                  if len(fastest) >= top_n:
+                      break
+                  if id(row) not in chosen:
+                      try_take(row, False)
+
+          for row in fastest:
+              history[row["key"]] = int(history.get(row["key"], 0)) + 1
+          history_path.write_text(json.dumps(history), encoding="utf-8")
 
           def display_link(row, tag):
               # Name format: Country #tag - Download X Mbps - Upload Y Mbps
@@ -362,9 +590,8 @@ jobs:
               )
               link = row["link"]
               if link.lower().startswith("vmess://"):
-                  # VMess names live in the ps field of its encoded JSON.
                   try:
-                      payload = link[len("vmess://"):].split("#", 1)[0]
+                      payload = link[8:].split("#", 1)[0]
                       padded = payload + "=" * (-len(payload) % 4)
                       data = json.loads(base64.b64decode(padded).decode("utf-8", "ignore"))
                       data["ps"] = name
@@ -374,46 +601,43 @@ jobs:
                       return f"vmess://{encoded}"
                   except Exception:
                       return link
-              base = link.split("#", 1)[0]
-              return f"{base}#{quote(name)}"
+              return f"{link.split('#', 1)[0]}#{quote(name)}"
 
           plain = "\n".join(display_link(r, i) for i, r in enumerate(fastest, 1))
           (work / "fastest.txt").write_text(plain + ("\n" if plain else ""), encoding="utf-8")
           (work / "fastest-base64.txt").write_text(
-              base64.b64encode(plain.encode()).decode() + ("\n" if plain else ""),
-              encoding="utf-8",
+              base64.b64encode(plain.encode()).decode() + "\n", encoding="utf-8"
           )
 
-          lines = [
-              "# V2Ray speed-test results",
-              "",
-              "Measured from a GitHub-hosted runner outside Iran, not from Irancell.",
-              "Use this to remove dead/slow configs, then confirm the finalists on Irancell.",
-              "",
-              f"- Configs speed-tested: {len(rows)}",
-              f"- Configs with measured speed: {len(passed)}",
-              "",
-          ]
-          if fastest:
-              lines += [
-                  "| Rank | Country | Exit IP | Name | Delay (ms) | Download (Mbps) | Upload (Mbps) |",
-                  "|---:|---|---|---|---:|---:|---:|",
-              ]
-              for i, row in enumerate(fastest, 1):
-                  name = unquote(row["link"].split("#", 1)[1]) if "#" in row["link"] else row["link"].split("://", 1)[0]
-                  name = name.replace("|", "/").strip()[:48] or "config"
-                  country = row["country"] + (f" ({row['country_code']})" if row["country_code"] else "")
-                  lines.append(
-                      f"| {i} | {country} | {row['exit_ip'] or '-'} | {name} | {row['delay_ms']:.0f} | "
-                      f"{row['download_mbps']:.2f} | {row['upload_mbps']:.2f} |"
-                  )
-              lines += [
-                  "",
-                  "Import `fastest.txt` or `fastest-base64.txt` from the downloaded artifact into Streisand/V2Box/Hiddify.",
-              ]
-          else:
-              lines.append("No config produced a measurable download/upload result in this run.")
+          with (work / "results-sorted.csv").open("w", newline="", encoding="utf-8") as handle:
+              writer = csv.writer(handle)
+              writer.writerow(["rank", "country", "country_code", "exit_ip", "protocol",
+                               "status", "delay_ms", "download_mbps", "upload_mbps",
+                               "score", "tests", "link"])
+              for i, r in enumerate(rows, 1):
+                  writer.writerow([i, r["country"], r["country_code"], r["exit_ip"],
+                                   r["protocol"], r["status"], f"{r['delay_ms']:.0f}",
+                                   f"{r['download_mbps']:.2f}", f"{r['upload_mbps']:.2f}",
+                                   f"{r['score']:.2f}", r["tests"], r["link"]])
 
+          lines = [
+              "# V2Ray speed-test results", "",
+              "Measured from a GitHub-hosted runner outside Iran, not from Irancell.",
+              "Ranking favors protocols and exit countries that usually work better",
+              "from Iran, requires finalists to pass a second stability test, and",
+              "removes duplicate servers. Confirm the finalists on Irancell.", "",
+              f"- Configs speed-tested: {len(first)}",
+              f"- Configs passing stability retest: {sum(1 for r in rows if r['tests'] == 2)}",
+              f"- Configs in this list: {len(fastest)}", "",
+              "| Rank | Country | Protocol | Exit IP | Delay (ms) | Download (Mbps) | Upload (Mbps) |",
+              "|---:|---|---|---|---:|---:|---:|",
+          ]
+          for i, r in enumerate(fastest, 1):
+              country = r["country"] + (f" ({r['country_code']})" if r["country_code"] else "")
+              lines.append(
+                  f"| {i} | {country} | {r['protocol']} | {r['exit_ip'] or '-'} | "
+                  f"{r['delay_ms']:.0f} | {r['download_mbps']:.2f} | {r['upload_mbps']:.2f} |"
+              )
           summary = "\n".join(lines) + "\n"
           (work / "summary.md").write_text(summary, encoding="utf-8")
           print(summary)
@@ -424,14 +648,14 @@ jobs:
           PY
 
       - name: Commit results to repository
-        if: always()
         run: |
+          set -euo pipefail
           mkdir -p results
-          cp work/summary.md work/results-sorted.csv work/fastest.txt work/fastest-base64.txt results/ 2>/dev/null || true
+          cp work/summary.md work/results-sorted.csv work/fastest.txt work/fastest-base64.txt results/
           date -u +"%Y-%m-%dT%H:%M:%SZ" > results/last-run-utc.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add results
+          git add results/
           if git diff --cached --quiet; then
             echo "Results unchanged; nothing to commit."
           else
@@ -447,9 +671,7 @@ jobs:
           path: |
             work/summary.md
             work/results-sorted.csv
-            work/results.csv
             work/fastest.txt
             work/fastest-base64.txt
-            work/valid.txt
-          if-no-files-found: warn
+          if-no-files-found: ignore
           retention-days: 7
