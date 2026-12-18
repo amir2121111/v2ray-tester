@@ -1,0 +1,357 @@
+name: Test V2Ray configs
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/test-configs.yml"]
+  schedule:
+    # Refresh the tested subscription every 6 hours (UTC).
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      max_configs:
+        description: "Maximum configs to latency-test"
+        required: true
+        default: 300
+        type: number
+      speedtest_top:
+        description: "Fastest latency-passing configs to speed-test"
+        required: true
+        default: 40
+        type: number
+      amount_kb:
+        description: "KB to download AND upload per config"
+        required: true
+        default: 2048
+        type: number
+      threads:
+        description: "Latency-test threads"
+        required: true
+        default: 20
+        type: number
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v2ray-config-tester
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Public subscriptions only. Add or replace URLs here, one per line.
+      SOURCES: |
+        https://raw.githubusercontent.com/CAA-Family/CAA_V2ray/main/splitted/iran-verified.txt
+        https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/top100.txt
+      MAX_CONFIGS: ${{ inputs.max_configs || 200 }}
+      SPEEDTEST_TOP: ${{ inputs.speedtest_top || 40 }}
+      AMOUNT_KB: ${{ inputs.amount_kb || 2048 }}
+      THREADS: ${{ inputs.threads || 20 }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Fetch and prepare configs
+        run: |
+          mkdir -p work
+          python3 - <<'PY'
+          import base64
+          import os
+          import re
+          import sys
+          import urllib.request
+          from pathlib import Path
+
+          SCHEMES = (
+              "vless://", "vmess://", "trojan://", "ss://", "ssr://",
+              "hysteria://", "hysteria2://", "hy2://", "tuic://",
+              "wireguard://", "socks://", "socks5://",
+          )
+
+          def extract(text):
+              found = []
+              for raw in text.replace("\r", "\n").splitlines():
+                  line = raw.strip().strip(",")
+                  if line.lower().startswith(SCHEMES):
+                      found.append(line)
+              return found
+
+          def decode_maybe_base64(text):
+              compact = re.sub(r"\s+", "", text)
+              if "://" in text or len(compact) < 40:
+                  return text
+              try:
+                  padded = compact + "=" * (-len(compact) % 4)
+                  return base64.b64decode(padded, validate=False).decode("utf-8", "ignore")
+              except Exception:
+                  return text
+
+          sources = [s.strip() for s in os.environ["SOURCES"].splitlines() if s.strip()]
+          per_source = []
+          for url in sources:
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "github-actions-v2ray-tester"})
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      text = response.read(10_000_000).decode("utf-8", "ignore")
+                  configs = extract(decode_maybe_base64(text))
+                  print(f"{url}: {len(configs)} configs")
+                  per_source.append(configs)
+              except Exception as exc:
+                  print(f"WARNING: could not fetch {url}: {exc}", file=sys.stderr)
+
+          # Interleave sources so the cap does not starve the second list.
+          merged, seen = [], set()
+          index = 0
+          while any(index < len(items) for items in per_source):
+              for items in per_source:
+                  if index < len(items):
+                      item = items[index]
+                      key = item.split("#", 1)[0]
+                      if key not in seen:
+                          seen.add(key)
+                          merged.append(item)
+              index += 1
+
+          max_configs = max(1, int(float(os.environ["MAX_CONFIGS"])))
+          merged = merged[:max_configs]
+          Path("work/configs.txt").write_text("\n".join(merged) + ("\n" if merged else ""), encoding="utf-8")
+          print(f"Prepared {len(merged)} unique configs")
+          if not merged:
+              raise SystemExit("No configs were fetched from any source")
+          PY
+
+      - name: Install xray-knife
+        run: |
+          curl -fL --retry 3 -o /tmp/xray-knife.zip \
+            https://github.com/lilendian0x00/xray-knife/releases/latest/download/Xray-knife-linux-64.zip
+          mkdir -p /tmp/xray-knife-extract
+          unzip -q -o /tmp/xray-knife.zip -d /tmp/xray-knife-extract
+          BIN="$(find /tmp/xray-knife-extract -type f -name 'xray-knife' | head -n 1)"
+          if [ -z "$BIN" ]; then
+            echo "xray-knife binary was not found in the release zip" >&2
+            find /tmp/xray-knife-extract -type f >&2
+            exit 1
+          fi
+          cp "$BIN" ./xray-knife-bin
+          chmod +x ./xray-knife-bin
+          ./xray-knife-bin --help | head -n 20
+
+      - name: Stage 1 - latency test
+        run: |
+          ./xray-knife-bin http \
+            -f work/configs.txt \
+            -t "$THREADS" \
+            --mdelay 5000 \
+            --prescan \
+            --type txt \
+            -o work/valid.txt || true
+          touch work/valid.txt
+          echo "Latency-passing configs: $(grep -c '://' work/valid.txt || true)"
+          head -n "$SPEEDTEST_TOP" work/valid.txt > work/shortlist.txt
+          echo "Configs sent to speed test: $(grep -c '://' work/shortlist.txt || true)"
+
+      - name: Stage 2 - download and upload speed test
+        if: hashFiles('work/shortlist.txt') != ''
+        run: |
+          if [ ! -s work/shortlist.txt ]; then
+            echo "No config passed the latency stage; skipping speed test."
+            exit 0
+          fi
+          SPEED_THREADS="$THREADS"
+          if [ "$SPEED_THREADS" -gt 5 ]; then SPEED_THREADS=5; fi
+          ./xray-knife-bin http \
+            -f work/shortlist.txt \
+            -t "$SPEED_THREADS" \
+            --mdelay 5000 \
+            --speedtest \
+            --amount "$AMOUNT_KB" \
+            --speedtest-timeout 15 \
+            --type csv \
+            -o work/results.csv || true
+          touch work/results.csv
+
+      - name: Rank results and build subscription
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import base64
+          import csv
+          import json
+          import os
+          import urllib.request
+          from pathlib import Path
+          from urllib.parse import quote, unquote
+
+          work = Path("work")
+          work.mkdir(exist_ok=True)
+          results_path = work / "results.csv"
+          rows = []
+
+          def pick(row, names):
+              lowered = {str(k).strip().lower(): v for k, v in row.items() if k is not None}
+              for name in names:
+                  if name in lowered and str(lowered[name]).strip() != "":
+                      return str(lowered[name]).strip()
+              return ""
+
+          def number(value):
+              try:
+                  return float(str(value).replace(",", "").strip() or 0)
+              except ValueError:
+                  return 0.0
+
+          if results_path.exists() and results_path.stat().st_size:
+              with results_path.open(newline="", encoding="utf-8-sig", errors="ignore") as handle:
+                  for raw in csv.DictReader(handle):
+                      link = pick(raw, ["link", "config", "configlink", "config_link", "uri", "url"])
+                      if "://" not in link:
+                          continue
+                      download = number(pick(raw, ["download", "download_mbps", "downloadspeed", "download_speed"]))
+                      upload = number(pick(raw, ["upload", "upload_mbps", "uploadspeed", "upload_speed"]))
+                      delay = number(pick(raw, ["delay", "latency", "real_delay", "delay_ms"]))
+                      status = pick(raw, ["status", "result", "state"]) or "unknown"
+                      exit_ip = pick(raw, ["ip", "exit_ip", "real_ip", "realipaddr"])
+                      location = pick(raw, ["location", "country", "country_name", "ip_location"])
+                      rows.append({
+                          "link": link,
+                          "status": status,
+                          "delay_ms": delay,
+                          "download_mbps": download,
+                          "upload_mbps": upload,
+                          "score": download + (0.5 * upload),
+                          "exit_ip": exit_ip,
+                          "location": location,
+                          "country": "",
+                          "country_code": "",
+                      })
+
+          passed = [r for r in rows if r["download_mbps"] > 0 or r["upload_mbps"] > 0]
+          passed.sort(key=lambda r: (-r["score"], r["delay_ms"] if r["delay_ms"] else 999999))
+
+          # Resolve the exit IP's country. xray-knife's location field is the
+          # fallback if the lookup service is unavailable.
+          country_cache = {}
+          for row in passed:
+              ip = row["exit_ip"]
+              if ip and ip not in country_cache:
+                  try:
+                      req = urllib.request.Request(
+                          f"https://ipwho.is/{quote(ip)}",
+                          headers={"User-Agent": "github-actions-v2ray-tester"},
+                      )
+                      with urllib.request.urlopen(req, timeout=8) as response:
+                          data = json.loads(response.read().decode("utf-8", "ignore"))
+                      if data.get("success", True):
+                          country_cache[ip] = (data.get("country", ""), data.get("country_code", ""))
+                      else:
+                          country_cache[ip] = ("", "")
+                  except Exception:
+                      country_cache[ip] = ("", "")
+              country, code = country_cache.get(ip, ("", ""))
+              row["country"] = country or row["location"] or "Unknown"
+              row["country_code"] = code
+
+          with (work / "results-sorted.csv").open("w", newline="", encoding="utf-8") as handle:
+              writer = csv.DictWriter(
+                  handle,
+                  fieldnames=["rank", "country", "country_code", "exit_ip", "location", "status", "delay_ms", "download_mbps", "upload_mbps", "score", "link"],
+              )
+              writer.writeheader()
+              for i, row in enumerate(passed, 1):
+                  writer.writerow({"rank": i, **row})
+
+          fastest = passed[:20]
+
+          def display_link(row):
+              # Put the country in the config name so it is visible in the app.
+              # VMess names live inside its encoded JSON, so leave those links intact.
+              link = row["link"]
+              if link.lower().startswith("vmess://"):
+                  return link
+              base, _, fragment = link.partition("#")
+              name = unquote(fragment).strip() or "config"
+              label = row["country_code"] or row["country"]
+              if label and not name.startswith("["):
+                  name = f"[{label}] {name}"
+              return f"{base}#{quote(name)}"
+
+          plain = "\n".join(display_link(r) for r in fastest)
+          (work / "fastest.txt").write_text(plain + ("\n" if plain else ""), encoding="utf-8")
+          (work / "fastest-base64.txt").write_text(
+              base64.b64encode(plain.encode()).decode() + ("\n" if plain else ""),
+              encoding="utf-8",
+          )
+
+          lines = [
+              "# V2Ray speed-test results",
+              "",
+              "Measured from a GitHub-hosted runner outside Iran, not from Irancell.",
+              "Use this to remove dead/slow configs, then confirm the finalists on Irancell.",
+              "",
+              f"- Configs speed-tested: {len(rows)}",
+              f"- Configs with measured speed: {len(passed)}",
+              "",
+          ]
+          if fastest:
+              lines += [
+                  "| Rank | Country | Exit IP | Name | Delay (ms) | Download (Mbps) | Upload (Mbps) |",
+                  "|---:|---|---|---|---:|---:|---:|",
+              ]
+              for i, row in enumerate(fastest, 1):
+                  name = unquote(row["link"].split("#", 1)[1]) if "#" in row["link"] else row["link"].split("://", 1)[0]
+                  name = name.replace("|", "/").strip()[:48] or "config"
+                  country = row["country"] + (f" ({row['country_code']})" if row["country_code"] else "")
+                  lines.append(
+                      f"| {i} | {country} | {row['exit_ip'] or '-'} | {name} | {row['delay_ms']:.0f} | "
+                      f"{row['download_mbps']:.2f} | {row['upload_mbps']:.2f} |"
+                  )
+              lines += [
+                  "",
+                  "Import `fastest.txt` or `fastest-base64.txt` from the downloaded artifact into Streisand/V2Box/Hiddify.",
+              ]
+          else:
+              lines.append("No config produced a measurable download/upload result in this run.")
+
+          summary = "\n".join(lines) + "\n"
+          (work / "summary.md").write_text(summary, encoding="utf-8")
+          print(summary)
+          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_summary:
+              with open(step_summary, "a", encoding="utf-8") as handle:
+                  handle.write(summary)
+          PY
+
+      - name: Commit results to repository
+        if: always()
+        run: |
+          mkdir -p results
+          cp work/summary.md work/results-sorted.csv work/fastest.txt work/fastest-base64.txt results/ 2>/dev/null || true
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > results/last-run-utc.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results
+          if git diff --cached --quiet; then
+            echo "Results unchanged; nothing to commit."
+          else
+            git commit -m "Update tested V2Ray configs"
+            git push
+          fi
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v2ray-speed-results
+          path: |
+            work/summary.md
+            work/results-sorted.csv
+            work/results.csv
+            work/fastest.txt
+            work/fastest-base64.txt
+            work/valid.txt
+          if-no-files-found: warn
+          retention-days: 7
