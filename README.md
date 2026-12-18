@@ -35,8 +35,8 @@ example `Germany #3 - Download 120.50 Mbps - Upload 45.25 Mbps`.
    page.
 10. Download the **v2ray-speed-results** artifact at the bottom of the run
     page. Inside it:
-    - `fastest.txt` — top 20 configs, one per line
-    - `fastest-base64.txt` — the same top 20 as a base64 subscription
+    - `fastest.txt` — top 35 configs, one per line
+    - `fastest-base64.txt` — the same top 35 as a base64 subscription
     - `results-sorted.csv` — ranked country/exit-IP/delay/download/upload table
     - `summary.md` — readable ranking
     - `valid.txt` — every config that passed the latency stage
