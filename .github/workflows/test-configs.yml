@@ -12,12 +12,12 @@ on:
       max_configs:
         description: "Maximum configs to latency-test"
         required: true
-        default: 300
+        default: 1000
         type: number
       speedtest_top:
         description: "Fastest latency-passing configs to speed-test"
         required: true
-        default: 40
+        default: 60
         type: number
       amount_kb:
         description: "KB to download AND upload per config"
@@ -27,7 +27,7 @@ on:
       threads:
         description: "Latency-test threads"
         required: true
-        default: 20
+        default: 50
         type: number
 
 permissions:
@@ -46,10 +46,12 @@ jobs:
       SOURCES: |
         https://raw.githubusercontent.com/CAA-Family/CAA_V2ray/main/splitted/iran-verified.txt
         https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/top100.txt
-      MAX_CONFIGS: ${{ inputs.max_configs || 200 }}
-      SPEEDTEST_TOP: ${{ inputs.speedtest_top || 40 }}
+        https://raw.githubusercontent.com/iampedii/whitedns-sub/refs/heads/main/base64.txt
+        https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt
+      MAX_CONFIGS: ${{ inputs.max_configs || 1000 }}
+      SPEEDTEST_TOP: ${{ inputs.speedtest_top || 60 }}
       AMOUNT_KB: ${{ inputs.amount_kb || 2048 }}
-      THREADS: ${{ inputs.threads || 20 }}
+      THREADS: ${{ inputs.threads || 50 }}
 
     steps:
       - name: Check out repository
@@ -147,12 +149,97 @@ jobs:
             -t "$THREADS" \
             --mdelay 5000 \
             --prescan \
-            --type txt \
-            -o work/valid.txt || true
-          touch work/valid.txt
-          echo "Latency-passing configs: $(grep -c '://' work/valid.txt || true)"
-          head -n "$SPEEDTEST_TOP" work/valid.txt > work/shortlist.txt
-          echo "Configs sent to speed test: $(grep -c '://' work/shortlist.txt || true)"
+            --type csv \
+            -o work/latency.csv || true
+          touch work/latency.csv
+
+      - name: Select balanced shortlist (protocol and country mix)
+        run: |
+          python3 - <<'PY'
+          import csv
+          import os
+          from collections import Counter, defaultdict, deque
+          from pathlib import Path
+
+          work = Path("work")
+          rows = []
+          latency = work / "latency.csv"
+          if latency.exists() and latency.stat().st_size:
+              with latency.open(newline="", encoding="utf-8-sig", errors="ignore") as handle:
+                  for raw in csv.DictReader(handle):
+                      row = {str(k).strip().lower(): (v or "").strip() for k, v in raw.items() if k}
+                      link = row.get("link", "")
+                      status = row.get("status", "").lower()
+                      try:
+                          delay = float(row.get("delay") or 0)
+                      except ValueError:
+                          delay = 0
+                      if "://" in link and status in ("passed", "semi-passed") and delay > 0:
+                          protocol = link.split("://", 1)[0].lower()
+                          if protocol == "hy2":
+                              protocol = "hysteria2"
+                          rows.append({
+                              "link": link,
+                              "delay": delay,
+                              "protocol": protocol,
+                              "country": row.get("location") or "Unknown",
+                          })
+
+          rows.sort(key=lambda r: r["delay"])
+          (work / "valid.txt").write_text(
+              "\n".join(r["link"] for r in rows) + ("\n" if rows else ""), encoding="utf-8"
+          )
+          print(f"Latency-passing configs: {len(rows)}")
+          print("By protocol:", dict(Counter(r["protocol"] for r in rows)))
+
+          limit = max(1, int(float(os.environ["SPEEDTEST_TOP"])))
+          # Bucket by protocol + country, best bucket first, then round-robin
+          # so one protocol/country cannot crowd out the rest. Cap any single
+          # protocol at 40% of the shortlist unless nothing else is available.
+          buckets = defaultdict(deque)
+          for row in rows:
+              buckets[(row["protocol"], row["country"])].append(row)
+          bucket_order = sorted(buckets, key=lambda k: buckets[k][0]["delay"])
+          protocol_cap = max(5, int(limit * 0.4))
+          selected, selected_links, protocol_counts = [], set(), Counter()
+
+          def take(row):
+              selected.append(row)
+              selected_links.add(row["link"])
+              protocol_counts[row["protocol"]] += 1
+
+          while len(selected) < limit:
+              progressed = False
+              for key in bucket_order:
+                  if len(selected) >= limit:
+                      break
+                  queue = buckets[key]
+                  while queue and queue[0]["link"] in selected_links:
+                      queue.popleft()
+                  if not queue:
+                      continue
+                  if protocol_counts[key[0]] >= protocol_cap:
+                      continue
+                  take(queue.popleft())
+                  progressed = True
+              if not progressed:
+                  break
+
+          if len(selected) < limit:  # fill with the best remaining, any protocol
+              for row in rows:
+                  if len(selected) >= limit:
+                      break
+                  if row["link"] not in selected_links:
+                      take(row)
+
+          (work / "shortlist.txt").write_text(
+              "\n".join(r["link"] for r in selected) + ("\n" if selected else ""),
+              encoding="utf-8",
+          )
+          print(f"Configs sent to speed test: {len(selected)}")
+          print("Shortlist by protocol:", dict(Counter(r["protocol"] for r in selected)))
+          print("Shortlist by country:", dict(Counter(r["country"] for r in selected)))
+          PY
 
       - name: Stage 2 - download and upload speed test
         if: hashFiles('work/shortlist.txt') != ''
@@ -266,20 +353,31 @@ jobs:
 
           fastest = passed[:20]
 
-          def display_link(row):
-              # Put the country in the config name so it is visible in the app.
-              # VMess names live inside its encoded JSON, so leave those links intact.
+          def display_link(row, tag):
+              # Name format: Country #tag - Download X Mbps - Upload Y Mbps
+              name = (
+                  f"{row['country']} #{tag} - "
+                  f"Download {row['download_mbps']:.2f} Mbps - "
+                  f"Upload {row['upload_mbps']:.2f} Mbps"
+              )
               link = row["link"]
               if link.lower().startswith("vmess://"):
-                  return link
-              base, _, fragment = link.partition("#")
-              name = unquote(fragment).strip() or "config"
-              label = row["country_code"] or row["country"]
-              if label and not name.startswith("["):
-                  name = f"[{label}] {name}"
+                  # VMess names live in the ps field of its encoded JSON.
+                  try:
+                      payload = link[len("vmess://"):].split("#", 1)[0]
+                      padded = payload + "=" * (-len(payload) % 4)
+                      data = json.loads(base64.b64decode(padded).decode("utf-8", "ignore"))
+                      data["ps"] = name
+                      encoded = base64.b64encode(
+                          json.dumps(data, ensure_ascii=False).encode()
+                      ).decode()
+                      return f"vmess://{encoded}"
+                  except Exception:
+                      return link
+              base = link.split("#", 1)[0]
               return f"{base}#{quote(name)}"
 
-          plain = "\n".join(display_link(r) for r in fastest)
+          plain = "\n".join(display_link(r, i) for i, r in enumerate(fastest, 1))
           (work / "fastest.txt").write_text(plain + ("\n" if plain else ""), encoding="utf-8")
           (work / "fastest-base64.txt").write_text(
               base64.b64encode(plain.encode()).decode() + ("\n" if plain else ""),
