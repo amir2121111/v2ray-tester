@@ -8,25 +8,11 @@
       "tag": "fragment-auto",
       "outbounds": [
         "United States #1 FRAGMENT",
-        "United States #2 FRAGMENT",
-        "Spain #3 FRAGMENT",
-        "Czechia #4 FRAGMENT",
-        "Poland #5 FRAGMENT",
-        "Austria #6 FRAGMENT",
-        "Sweden #7 FRAGMENT",
-        "Netherlands #8 FRAGMENT",
-        "Estonia #9 FRAGMENT",
-        "Ireland #10 FRAGMENT",
-        "Belgium #11 FRAGMENT",
-        "Switzerland #12 FRAGMENT",
-        "Turkey #13 FRAGMENT",
-        "Mexico #14 FRAGMENT",
-        "Netherlands #15 FRAGMENT",
-        "Austria #16 FRAGMENT",
-        "Denmark #17 FRAGMENT",
-        "United Kingdom #18 FRAGMENT",
-        "Spain #19 FRAGMENT",
-        "Canada #20 FRAGMENT"
+        "Czechia #2 FRAGMENT",
+        "Poland #3 FRAGMENT",
+        "Estonia #4 FRAGMENT",
+        "South Korea #5 FRAGMENT",
+        "Switzerland #6 FRAGMENT"
       ],
       "url": "https://www.gstatic.com/generate_204",
       "interval": "3m",
@@ -38,87 +24,39 @@
       "outbounds": [
         "fragment-auto",
         "United States #1 FRAGMENT",
-        "United States #2 FRAGMENT",
-        "Spain #3 FRAGMENT",
-        "Czechia #4 FRAGMENT",
-        "Poland #5 FRAGMENT",
-        "Austria #6 FRAGMENT",
-        "Sweden #7 FRAGMENT",
-        "Netherlands #8 FRAGMENT",
-        "Estonia #9 FRAGMENT",
-        "Ireland #10 FRAGMENT",
-        "Belgium #11 FRAGMENT",
-        "Switzerland #12 FRAGMENT",
-        "Turkey #13 FRAGMENT",
-        "Mexico #14 FRAGMENT",
-        "Netherlands #15 FRAGMENT",
-        "Austria #16 FRAGMENT",
-        "Denmark #17 FRAGMENT",
-        "United Kingdom #18 FRAGMENT",
-        "Spain #19 FRAGMENT",
-        "Canada #20 FRAGMENT"
+        "Czechia #2 FRAGMENT",
+        "Poland #3 FRAGMENT",
+        "Estonia #4 FRAGMENT",
+        "South Korea #5 FRAGMENT",
+        "Switzerland #6 FRAGMENT"
       ],
       "default": "fragment-auto"
     },
     {
       "type": "vless",
       "tag": "United States #1 FRAGMENT",
-      "server": "44.227.253.200",
+      "server": "47.251.25.74",
       "server_port": 443,
-      "uuid": "1439cc9b-8906-45fc-aff0-205df9826cdf",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "aws99-11a7.ir-learn.com",
-        "utls": {
-          "enabled": true,
-          "fingerprint": "chrome"
-        }
-      },
-      "transport": {
-        "type": "ws",
-        "path": "/Cpanel/Api/Logs/key=lnspu70n21dxyww3i8ka654tpw7fl9i5u5fwsx585nm1fg7m3ndp60rnobzbqgl0"
-      }
-    },
-    {
-      "type": "vmess",
-      "tag": "United States #2 FRAGMENT",
-      "server": "45.86.50.17",
-      "server_port": 1270,
-      "uuid": "5c040f1d-45db-43bd-8d46-e4950e433735",
-      "alter_id": 0,
-      "security": "auto",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "xmfhlpy.com"
-      }
-    },
-    {
-      "type": "vless",
-      "tag": "Spain #3 FRAGMENT",
-      "server": "93.177.115.25",
-      "server_port": 52014,
-      "uuid": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
+      "uuid": "18805ff3-b420-45de-af18-93be14024ae8",
       "flow": "xtls-rprx-vision",
       "tls": {
         "enabled": true,
         "fragment": true,
-        "server_name": "cloudflare.com",
+        "server_name": "www.amazon.com",
         "utls": {
           "enabled": true,
           "fingerprint": "chrome"
         },
         "reality": {
           "enabled": true,
-          "public_key": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
-          "short_id": "d4b7e8c1a9f2b3e5"
+          "public_key": "H56cOJhw0xw76lDEpt7IuJJmVGemK6_CK34KtHwDMX8",
+          "short_id": ""
         }
       }
     },
     {
       "type": "vless",
-      "tag": "Czechia #4 FRAGMENT",
+      "tag": "Czechia #2 FRAGMENT",
       "server": "91.146.124.16",
       "server_port": 52014,
       "uuid": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
@@ -140,7 +78,7 @@
     },
     {
       "type": "vless",
-      "tag": "Poland #5 FRAGMENT",
+      "tag": "Poland #3 FRAGMENT",
       "server": "178.95.224.16",
       "server_port": 52014,
       "uuid": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
@@ -162,73 +100,7 @@
     },
     {
       "type": "vless",
-      "tag": "Austria #6 FRAGMENT",
-      "server": "82.110.60.79",
-      "server_port": 52014,
-      "uuid": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
-      "flow": "xtls-rprx-vision",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "cloudflare.com",
-        "utls": {
-          "enabled": true,
-          "fingerprint": "random"
-        },
-        "reality": {
-          "enabled": true,
-          "public_key": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
-          "short_id": "d4b7e8c1a9f2b3e5"
-        }
-      }
-    },
-    {
-      "type": "vless",
-      "tag": "Sweden #7 FRAGMENT",
-      "server": "45.159.13.7",
-      "server_port": 52014,
-      "uuid": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
-      "flow": "xtls-rprx-vision",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "cloudflare.com",
-        "utls": {
-          "enabled": true,
-          "fingerprint": "chrome"
-        },
-        "reality": {
-          "enabled": true,
-          "public_key": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
-          "short_id": "d4b7e8c1a9f2b3e5"
-        }
-      }
-    },
-    {
-      "type": "vless",
-      "tag": "Netherlands #8 FRAGMENT",
-      "server": "nl-globalcdn.msemse.ru",
-      "server_port": 443,
-      "uuid": "06285b43-b428-4512-9e49-715154406d4a",
-      "flow": "xtls-rprx-vision",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "nl-globalcdn.msemse.ru",
-        "utls": {
-          "enabled": true,
-          "fingerprint": "firefox"
-        },
-        "reality": {
-          "enabled": true,
-          "public_key": "uFBRHtAheJie6q5FT2yUwIPslSOBwoZb9uZzsolSKTE",
-          "short_id": "c68cb2aa8432aeb8"
-        }
-      }
-    },
-    {
-      "type": "vless",
-      "tag": "Estonia #9 FRAGMENT",
+      "tag": "Estonia #4 FRAGMENT",
       "server": "188.255.236.75",
       "server_port": 443,
       "uuid": "06285b43-b428-4512-9e49-715154406d4a",
@@ -250,193 +122,38 @@
     },
     {
       "type": "vless",
-      "tag": "Ireland #10 FRAGMENT",
-      "server": "34.255.236.200",
+      "tag": "South Korea #5 FRAGMENT",
+      "server": "8.220.198.29",
       "server_port": 443,
-      "uuid": "8ebb90ec-bc3e-4a67-b230-040cb9fd2229",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "aws23-5f99.ir-learn.com"
-      },
-      "transport": {
-        "type": "ws",
-        "path": "/Cpanel/Api/Logs/key=zeycbuposcufu3uki6vctw6uicg7idwpngkik274sbbbs2jbrfsxp5mg3kp4txzu",
-        "headers": {
-          "Host": "aws23-5f99.ir-learn.com"
-        }
-      }
-    },
-    {
-      "type": "vless",
-      "tag": "Belgium #11 FRAGMENT",
-      "server": "188.191.111.27",
-      "server_port": 52014,
-      "uuid": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
+      "uuid": "91d2a8f3-6eb0-4b6a-a8f7-0beabcf06fb7",
       "flow": "xtls-rprx-vision",
       "tls": {
         "enabled": true,
         "fragment": true,
-        "server_name": "cloudflare.com",
-        "utls": {
-          "enabled": true,
-          "fingerprint": "random"
-        },
-        "reality": {
-          "enabled": true,
-          "public_key": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
-          "short_id": "d4b7e8c1a9f2b3e5"
-        }
-      }
-    },
-    {
-      "type": "vless",
-      "tag": "Switzerland #12 FRAGMENT",
-      "server": "178.83.209.106",
-      "server_port": 52014,
-      "uuid": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
-      "flow": "xtls-rprx-vision",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "cloudflare.com",
-        "utls": {
-          "enabled": true,
-          "fingerprint": "random"
-        },
-        "reality": {
-          "enabled": true,
-          "public_key": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
-          "short_id": "d4b7e8c1a9f2b3e5"
-        }
-      }
-    },
-    {
-      "type": "vless",
-      "tag": "Turkey #13 FRAGMENT",
-      "server": "168.222.66.16",
-      "server_port": 52014,
-      "uuid": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
-      "flow": "xtls-rprx-vision",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "cloudflare.com",
-        "utls": {
-          "enabled": true,
-          "fingerprint": "chrome"
-        },
-        "reality": {
-          "enabled": true,
-          "public_key": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
-          "short_id": "d4b7e8c1a9f2b3e5"
-        }
-      }
-    },
-    {
-      "type": "vmess",
-      "tag": "Mexico #14 FRAGMENT",
-      "server": "178.93.231.8",
-      "server_port": 1270,
-      "uuid": "5c040f1d-45db-43bd-8d46-e4950e433735",
-      "alter_id": 0,
-      "security": "auto",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "xmfhlpy.com"
-      }
-    },
-    {
-      "type": "vmess",
-      "tag": "Netherlands #15 FRAGMENT",
-      "server": "95.155.131.60",
-      "server_port": 11371,
-      "uuid": "5c040f1d-45db-43bd-8d46-e4950e433735",
-      "alter_id": 0,
-      "security": "auto",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "xmfhlpy.com"
-      }
-    },
-    {
-      "type": "vmess",
-      "tag": "Austria #16 FRAGMENT",
-      "server": "31.77.117.17",
-      "server_port": 1270,
-      "uuid": "5c040f1d-45db-43bd-8d46-e4950e433735",
-      "alter_id": 0,
-      "security": "auto",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "xmfhlpy.com"
-      }
-    },
-    {
-      "type": "vmess",
-      "tag": "Denmark #17 FRAGMENT",
-      "server": "31.77.118.6",
-      "server_port": 11371,
-      "uuid": "5c040f1d-45db-43bd-8d46-e4950e433735",
-      "alter_id": 0,
-      "security": "auto",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "xmfhlpy.com"
-      }
-    },
-    {
-      "type": "vmess",
-      "tag": "United Kingdom #18 FRAGMENT",
-      "server": "87.82.61.87",
-      "server_port": 11371,
-      "uuid": "5c040f1d-45db-43bd-8d46-e4950e433735",
-      "alter_id": 0,
-      "security": "auto",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "xmfhlpy.com"
-      }
-    },
-    {
-      "type": "vmess",
-      "tag": "Spain #19 FRAGMENT",
-      "server": "93.177.115.96",
-      "server_port": 11371,
-      "uuid": "5c040f1d-45db-43bd-8d46-e4950e433735",
-      "alter_id": 0,
-      "security": "auto",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "xmfhlpy.com"
-      }
-    },
-    {
-      "type": "vless",
-      "tag": "Canada #20 FRAGMENT",
-      "server": "178.93.212.52",
-      "server_port": 52014,
-      "uuid": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
-      "flow": "xtls-rprx-vision",
-      "tls": {
-        "enabled": true,
-        "fragment": true,
-        "server_name": "cloudflare.com",
+        "server_name": "www.cloudflare.com",
         "utls": {
           "enabled": true,
           "fingerprint": "firefox"
         },
         "reality": {
           "enabled": true,
-          "public_key": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
-          "short_id": "d4b7e8c1a9f2b3e5"
+          "public_key": "8hnBOcqsETW6u3TchfqlE0Y7wZ002v60fPlFM1qrww4",
+          "short_id": "ad9e6079"
         }
+      }
+    },
+    {
+      "type": "vmess",
+      "tag": "Switzerland #6 FRAGMENT",
+      "server": "82.153.233.51",
+      "server_port": 11371,
+      "uuid": "5c040f1d-45db-43bd-8d46-e4950e433735",
+      "alter_id": 0,
+      "security": "auto",
+      "tls": {
+        "enabled": true,
+        "fragment": true,
+        "server_name": "xmfhlpy.com"
       }
     },
     {
