@@ -6,53 +6,53 @@ from Iran, requires finalists to pass a second stability test, and
 removes duplicate servers. Confirm the finalists on Irancell.
 
 - Configs speed-tested: 200
-- Configs passing stability retest: 94
+- Configs passing stability retest: 103
 - Configs in this list: 45
 
 | Rank | Country | Protocol | Exit IP | Delay (ms) | Download (Mbps) | Upload (Mbps) |
 |---:|---|---|---|---:|---:|---:|
-| 1 | United States (US) | vless | 5.161.255.222 | 110 | 267.98 | 202.83 |
-| 2 | United States (US) | vless | 23.191.200.206 | 120 | 307.79 | 188.46 |
-| 3 | France (FR) | vless | 178.93.91.133 | 468 | 72.16 | 54.21 |
-| 4 | Denmark (DK) | vless | 31.77.118.142 | 593 | 68.86 | 56.84 |
-| 5 | Canada (CA) | vless | 2600:1f11:2ba:d200:c955:509e:862f:262f | 189 | 217.89 | 107.69 |
-| 6 | Denmark (DK) | vless | 31.77.118.133 | 574 | 67.26 | 55.49 |
-| 7 | Austria (AT) | vless | 192.132.193.24 | 518 | 66.29 | 49.34 |
-| 8 | Czechia (CZ) | vless | 91.146.124.142 | 519 | 64.04 | 51.08 |
-| 9 | Poland (PL) | vless | 178.95.224.142 | 510 | 61.30 | 49.66 |
-| 10 | Poland (PL) | vless | 178.95.224.133 | 531 | 59.94 | 51.20 |
-| 11 | Slovakia (SK) | vless | 178.83.150.142 | 4311 | 59.86 | 47.39 |
-| 12 | Hungary (HU) | vless | 87.229.35.142 | 575 | 59.33 | 48.33 |
-| 13 | Czechia (CZ) | vless | 91.146.124.133 | 519 | 65.64 | 53.32 |
-| 14 | Spain (ES) | vless | 212.227.41.13 | 531 | 62.09 | 43.93 |
-| 15 | Estonia (EE) | vless | 80.79.122.164 | 512 | 61.63 | 54.08 |
-| 16 | Belgium (BE) | vless | 78.24.124.194 | 523 | 67.16 | 57.85 |
-| 17 | Ireland (IE) | vless | 151.245.149.142 | 488 | 64.43 | 52.14 |
-| 18 | Sweden (SE) | vless | 64.204.202.24 | 555 | 55.12 | 49.58 |
-| 19 | Germany (DE) | hysteria2 | 45.132.245.195 | 511 | 60.92 | 54.19 |
-| 20 | France (FR) | vmess | 178.93.91.142 | 432 | 73.99 | 61.45 |
-| 21 | Belgium (BE) | trojan | 2a01:ecc0:b40:8c::2 | 587 | 50.11 | 29.34 |
-| 22 | Germany (DE) | hysteria2 | 31.76.27.151 | 543 | 56.16 | 42.02 |
-| 23 | Mexico (MX) | vmess | 151.242.44.24 | 198 | 165.44 | 112.67 |
-| 24 | Croatia (HR) | vmess | 82.47.142.142 | 520 | 60.94 | 50.61 |
-| 25 | Netherlands (NL) | hysteria2 | 147.45.149.88 | 455 | 66.81 | 53.09 |
-| 26 | Austria (AT) | vmess | 192.132.192.33 | 499 | 62.07 | 49.47 |
-| 27 | France (FR) | vmess | 178.92.58.133 | 437 | 72.64 | 29.33 |
-| 28 | Mexico (MX) | vmess | 178.93.231.133 | 202 | 155.19 | 113.67 |
-| 29 | France (FR) | vmess | 2001:41d0:306:2839:: | 455 | 63.10 | 51.74 |
-| 30 | Bulgaria (BG) | vmess | 82.22.99.133 | 569 | 55.51 | 46.51 |
-| 31 | United Kingdom (GB) | vmess | 158.173.135.206 | 445 | 73.41 | 50.77 |
-| 32 | Netherlands (NL) | vmess | 188.221.171.133 | 454 | 66.59 | 59.11 |
-| 33 | Belgium (BE) | vmess | 143.20.56.153 | 496 | 69.24 | 51.57 |
-| 34 | Belgium (BE) | vmess | 143.20.56.66 | 464 | 66.22 | 52.44 |
-| 35 | Norway (NO) | vmess | 82.40.51.142 | 553 | 57.15 | 48.14 |
-| 36 | Switzerland (CH) | vmess | 178.94.213.142 | 520 | 61.57 | 53.34 |
-| 37 | Sweden (SE) | vmess | 45.159.13.142 | 538 | 58.53 | 46.35 |
-| 38 | Greece (GR) | vmess | 82.47.179.151 | 714 | 47.11 | 42.67 |
-| 39 | Greece (GR) | vmess | 82.47.179.142 | 738 | 52.78 | 44.49 |
-| 40 | Romania (RO) | vmess | 172.111.130.142 | 571 | 51.41 | 46.49 |
-| 41 | Austria (AT) | ss | 31.77.117.132 | 411 | 58.28 | 51.18 |
-| 42 | Italy (IT) | ss | 57.131.27.21 | 435 | 63.36 | 48.29 |
-| 43 | Finland (FI) | ss | 107.149.35.133 | 390 | 56.27 | 48.67 |
-| 44 | United Kingdom (GB) | ss | 188.221.79.60 | 313 | 71.36 | 56.70 |
-| 45 | Netherlands (NL) | ss | 140.82.56.38 | 387 | 67.88 | 61.30 |
+| 1 | United States (US) | vless | 5.161.255.222 | 47 | 1344.14 | 732.87 |
+| 2 | United States (US) | vless | 172.111.38.48 | 43 | 390.62 | 362.00 |
+| 3 | Canada (CA) | vless | 2600:1f11:2ba:d200:c955:509e:862f:262f | 128 | 330.49 | 173.55 |
+| 4 | United States (US) | vmess | 67.220.95.49 | 42 | 570.30 | 200.49 |
+| 5 | United States (US) | vless | 142.202.49.93 | 3768 | 314.05 | 149.84 |
+| 6 | Spain (ES) | vless | 212.227.41.13 | 362 | 96.46 | 78.77 |
+| 7 | France (FR) | vless | 178.93.91.133 | 351 | 90.55 | 76.67 |
+| 8 | France (FR) | vless | 87.85.245.133 | 354 | 90.59 | 72.81 |
+| 9 | Belgium (BE) | vless | 143.20.56.96 | 408 | 86.19 | 71.82 |
+| 10 | Ireland (IE) | vless | 151.245.149.142 | 386 | 80.95 | 68.02 |
+| 11 | Czechia (CZ) | vless | 91.146.124.133 | 403 | 77.57 | 65.57 |
+| 12 | Denmark (DK) | vless | 31.77.118.133 | 418 | 77.65 | 63.23 |
+| 13 | United States (US) | vless | 23.154.136.150 | 45 | 231.98 | 75.49 |
+| 14 | United States (US) | ss | 38.107.226.37 | 27 | 619.85 | 301.27 |
+| 15 | Austria (AT) | vless | 192.132.193.6 | 428 | 75.42 | 59.89 |
+| 16 | Slovakia (SK) | vless | 178.83.150.142 | 506 | 71.05 | 54.35 |
+| 17 | Czechia (CZ) | vless | 91.146.124.142 | 415 | 72.24 | 49.89 |
+| 18 | United Kingdom (GB) | vless | 87.82.63.51 | 340 | 96.17 | 79.41 |
+| 19 | France (FR) | vless | 178.92.58.142 | 354 | 90.29 | 55.48 |
+| 20 | Estonia (EE) | vless | 80.79.122.164 | 415 | 57.38 | 63.54 |
+| 21 | Belgium (BE) | trojan | 2a01:ecc0:b40:8c::2 | 421 | 75.12 | 63.98 |
+| 22 | United States (US) | ss | 38.86.135.116 | 29 | 491.26 | 305.00 |
+| 23 | United Kingdom (GB) | vmess | 87.82.63.123 | 340 | 97.42 | 81.06 |
+| 24 | United Kingdom (GB) | vmess | 87.82.63.15 | 334 | 97.48 | 80.14 |
+| 25 | Germany (DE) | hysteria2 | 45.132.245.195 | 424 | 78.36 | 60.08 |
+| 26 | France (FR) | vmess | 178.92.58.133 | 353 | 91.54 | 76.27 |
+| 27 | Denmark (DK) | vmess | 31.77.118.142 | 387 | 87.56 | 74.41 |
+| 28 | Canada (CA) | ss | 134.195.198.212 | 116 | 341.84 | 147.39 |
+| 29 | Germany (DE) | hysteria2 | 31.76.27.151 | 414 | 69.60 | 54.87 |
+| 30 | Germany (DE) | trojan | 178.105.168.171 | 462 | 83.44 | 44.11 |
+| 31 | France (FR) | vmess | 178.93.91.142 | 351 | 91.39 | 45.12 |
+| 32 | Germany (DE) | hysteria2 | 179.61.138.145 | 385 | 82.14 | 74.90 |
+| 33 | Spain (ES) | vmess | 193.178.115.78 | 404 | 81.04 | 53.62 |
+| 34 | Croatia (HR) | vmess | 82.47.142.142 | 437 | 70.00 | 60.28 |
+| 35 | France (FR) | hysteria2 | 2001:bc8:6010:205:ae1f:6bff:fe23:d206 | 375 | 56.57 | 48.47 |
+| 36 | Hungary (HU) | vmess | 87.229.35.142 | 448 | 69.88 | 57.98 |
+| 37 | Norway (NO) | vmess | 82.40.51.142 | 472 | 69.10 | 57.81 |
+| 38 | Poland (PL) | vmess | 178.95.224.142 | 455 | 68.35 | 56.45 |
+| 39 | Bulgaria (BG) | vmess | 82.22.99.133 | 470 | 67.45 | 57.97 |
+| 40 | United Kingdom (GB) | vmess | 87.82.63.33 | 332 | 97.48 | 76.52 |
+| 41 | Mexico (MX) | vmess | 151.242.44.24 | 235 | 145.35 | 113.04 |
+| 42 | Switzerland (CH) | vmess | 178.94.213.142 | 403 | 79.14 | 65.89 |
+| 43 | United Kingdom (GB) | vmess | 149.7.16.228 | 337 | 96.60 | 56.72 |
+| 44 | Austria (AT) | vmess | 192.132.192.24 | 431 | 77.51 | 59.55 |
+| 45 | Switzerland (CH) | vmess | 178.94.209.15 | 404 | 78.70 | 54.91 |
