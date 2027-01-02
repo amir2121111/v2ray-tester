@@ -855,6 +855,53 @@ jobs:
             git push
           fi
 
+      - name: Send results to Rubika
+        env:
+          RUBIKA_BOT_TOKEN: ${{ secrets.RUBIKA_BOT_TOKEN }}
+          RUBIKA_CHAT_ID: ${{ secrets.RUBIKA_CHAT_ID }}
+          RAR_PASSWORD: ${{ secrets.RAR_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RUBIKA_BOT_TOKEN:-}" ] || [ -z "${RUBIKA_CHAT_ID:-}" ] || [ -z "${RAR_PASSWORD:-}" ]; then
+            echo "Rubika secrets not set; skipping send."
+            exit 0
+          fi
+          if ! grep -q '://' work/fastest.txt; then
+            echo "Empty result set; not sending."
+            exit 0
+          fi
+          mkdir -p pack
+          cp work/fastest.txt pack/IMG_7641.txt
+          cp work/fragment.txt pack/IMG_7642.txt
+          cp work/hall-of-fame.txt pack/IMG_7643.txt
+          cp work/summary.md pack/IMG_7644.txt
+          curl -fsSL --max-time 120 -o /tmp/rar.tar.gz https://www.rarlab.com/rar/rarlinux-x64-712.tar.gz
+          tar xzf /tmp/rar.tar.gz -C /tmp
+          rm -f IMG_764.rar
+          /tmp/rar/rar a "-hp${RAR_PASSWORD}" -ep1 IMG_764.rar pack/IMG_7641.txt pack/IMG_7642.txt pack/IMG_7643.txt pack/IMG_7644.txt >/dev/null
+          python3 - <<'PY'
+          import json, os, subprocess, urllib.request
+          token = os.environ["RUBIKA_BOT_TOKEN"]
+          chat = os.environ["RUBIKA_CHAT_ID"]
+          def call(method, payload):
+              req = urllib.request.Request(
+                  f"https://botapi.rubika.ir/v3/{token}/{method}",
+                  data=json.dumps(payload).encode(),
+                  headers={"Content-Type": "application/json"},
+              )
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.loads(r.read())
+          res = call("requestSendFile", {"type": "File"})
+          upload_url = res["data"]["upload_url"]
+          out = subprocess.run(
+              ["curl", "-fsS", "--max-time", "120", "-F", "file=@IMG_764.rar;filename=IMG_764.rar", upload_url],
+              capture_output=True, text=True, check=True,
+          )
+          file_id = json.loads(out.stdout)["data"]["file_id"]
+          res2 = call("sendFile", {"chat_id": chat, "file_id": file_id, "file_name": "IMG_764.rar", "text": "IMG_764"})
+          print("Rubika sendFile status:", res2.get("status"))
+          PY
+
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
